@@ -43,7 +43,7 @@ def openssl(bin_path, args, timeout, data=""):
     )
 
 
-def inspect(host, port, timeout, ca_file):
+def inspect(host, port, timeout, ca_file, warn_days=30):
     binary = shutil.which("openssl")
     if not binary:
         raise RuntimeError("OpenSSL CLI is required")
@@ -79,6 +79,13 @@ def inspect(host, port, timeout, ca_file):
     expires_at = dt.datetime.strptime(expiry, "%b %d %H:%M:%S %Y GMT").replace(
         tzinfo=dt.timezone.utc
     ) if expiry else None
+    seconds_remaining = (
+        (expires_at - dt.datetime.now(dt.timezone.utc)).total_seconds() if expires_at else None
+    )
+    expiry_status = (
+        "unknown" if seconds_remaining is None else
+        "warning" if seconds_remaining <= warn_days * 86400 else "ok"
+    )
     return {
         "schema_version": 1,
         "target": {"host": host, "port": port},
@@ -93,7 +100,9 @@ def inspect(host, port, timeout, ca_file):
             "leaf_public_key_curve": field(r"^\s*ASN1 OID:\s*([^\n]+)", certificate.stdout),
             "leaf_certificate_signature_algorithm": field(r"^\s*Signature Algorithm:\s*([^\n]+)", certificate.stdout),
             "expires_at_utc": expires_at.isoformat() if expires_at else None,
-            "days_remaining": (expires_at - dt.datetime.now(dt.timezone.utc)).days if expires_at else None,
+            "days_remaining": int(seconds_remaining // 86400) if seconds_remaining is not None else None,
+            "expiry_status": expiry_status,
+            "expiry_warning_threshold_days": warn_days,
         },
     }
 
@@ -104,15 +113,23 @@ def main():
     parser.add_argument("--port", type=int, default=443)
     parser.add_argument("--timeout", type=float, default=8)
     parser.add_argument("--ca-file", help="Optional PEM CA file (verification stays enabled)")
+    parser.add_argument("--warn-days", type=int, default=30,
+                        help="Warn when validity left is at most these days (default: 30)")
+    parser.add_argument("--fail-on-expiry-warning", action="store_true",
+                        help="Exit 3 on an expiry warning; exit 1 if expiry is unknown")
     args = parser.parse_args()
+    if not 1 <= args.warn_days <= 3650:
+        parser.error("--warn-days must be in 1–3650")
     if not (1 <= args.port <= 65535 and 0 < args.timeout <= 60):
         parser.error("port must be in 1–65535 and timeout in (0, 60] seconds")
     try:
-        result = inspect(args.host, args.port, args.timeout, args.ca_file)
+        result = inspect(args.host, args.port, args.timeout, args.ca_file, args.warn_days)
     except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
         print(str(exc) if isinstance(exc, RuntimeError) else "local OpenSSL error or timeout", file=sys.stderr)
         return 1
     print(json.dumps(result, indent=2, ensure_ascii=False))
+    if args.fail_on_expiry_warning:
+        return {"ok": 0, "warning": 3, "unknown": 1}[result["certificate"]["expiry_status"]]
     return 0
 
 
