@@ -1,1 +1,22 @@
-{"schema_version":1,"target":{"host":"your-host.example","port":443},"verified":true,"tls_version":"TLSv1.3","cipher":"TLS_AES_256_GCM_SHA384","negotiated_group":"X25519MLKEM768","negotiated_group_status":"observed","certificate":{"presented_chain_length":2,"leaf_public_key_algorithm":"id-ecPublicKey","leaf_public_key_curve":"secp384r1","leaf_certificate_signature_algorithm":"ecdsa-with-SHA384","expires_at_utc":"2027-02-01T00:00:00+00:00","days_remaining":31}}
+{
+  "schema_version": 1,
+  "target": {
+    "host": "your-host.example",
+    "port": 443
+  },
+  "verified": true,
+  "tls_version": "TLSv1.3",
+  "cipher": "TLS_AES_256_GCM_SHA384",
+  "negotiated_group": "X25519MLKEM768",
+  "negotiated_group_status": "observed",
+  "certificate": {
+    "presented_chain_length": 2,
+    "leaf_public_key_algorithm": "id-ecPublicKey",
+    "leaf_public_key_curve": "secp384r1",
+    "leaf_certificate_signature_algorithm": "ecdsa-with-SHA384",
+    "expires_at_utc": "2027-02-01T00:00:00+00:00",
+    "days_remaining": 31,
+    "expiry_status": "ok",
+    "expiry_warning_threshold_days": 30
+  }
+}

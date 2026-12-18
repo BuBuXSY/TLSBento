@@ -1,6 +1,5 @@
 import http.server
 import json
-import os
 from pathlib import Path
 import shutil
 import ssl
@@ -52,6 +51,7 @@ class TestTLS(unittest.TestCase):
         data = json.loads(r.stdout)
         self.assertTrue(data["verified"])
         self.assertEqual(data["certificate"]["leaf_public_key_curve"], "secp384r1")
+        self.assertEqual(data["certificate"]["leaf_certificate_signature_algorithm"], "ecdsa-with-SHA384")
         self.assertIn(data["negotiated_group"], (None, "X25519"))
         self.assertIn(data["tls_version"], ("TLSv1.2", "TLSv1.3"))
         self.assertEqual(data["certificate"]["presented_chain_length"], 1)
@@ -60,6 +60,30 @@ class TestTLS(unittest.TestCase):
     def test_dns_hostname_sni_and_identity(self):
         r = self.cli("localhost", "--port", str(self.port), "--ca-file", str(self.cert))
         self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_expiry_warning_exit_and_override(self):
+        base = ["127.0.0.1", "--port", str(self.port), "--ca-file", str(self.cert)]
+        r = self.cli(*base)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        cert = json.loads(r.stdout)["certificate"]
+        self.assertEqual(cert["expiry_status"], "warning")
+        self.assertEqual(cert["expiry_warning_threshold_days"], 30)
+
+        r = self.cli(*base, "--fail-on-expiry-warning")
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertTrue(json.loads(r.stdout)["verified"])
+
+        r = self.cli(*base, "--warn-days", "1", "--fail-on-expiry-warning")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        cert = json.loads(r.stdout)["certificate"]
+        self.assertEqual(cert["expiry_status"], "ok")
+        self.assertEqual(cert["expiry_warning_threshold_days"], 1)
+
+    def test_warning_threshold_validation(self):
+        for invalid in ("0", "3651", "-1"):
+            r = self.cli("127.0.0.1", "--warn-days", invalid)
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertFalse(r.stdout)
 
     def test_untrusted_peer_fails(self):
         r = self.cli("127.0.0.1", "--port", str(self.port))
